@@ -2,7 +2,7 @@
   "id": "sheet-link",
   "title": "PF2e Sheet Link",
   "description": "A module to link actor sheets through behavior and UI",
-  "version": "2.1.1",
+  "version": "3.0.0",
   "authors": [
     {
       "name": "anathemort",
@@ -12,8 +12,8 @@
   "bugs": "https://github.com/eryon/sheet-link/issues",
   "changelog": "https://github.com/eryon/sheet-link/blob/main/CHANGELOG.md",
   "compatibility": {
-    "minimum": "13",
-    "verified": "13.347"
+    "minimum": "14",
+    "verified": "14.371"
   },
   "download": "https://github.com/eryon/sheet-link/releases/latest/download/module.zip",
   "esmodules": ["scripts/module.js"],
@@ -40,18 +40,25 @@
         "type": "module",
         "compatibility": {
           "minimum": "1.13.0.0",
-          "verified": "1.13.2.0"
+          "verified": "1.13.5.1"
         }
       }
     ],
-    "systems": {
+    "systems": [{
       "id": "pf2e",
       "type": "system",
       "compatibility": {
-        "minimum": "7.0.0",
-        "verified": "7.1.1"
+        "minimum": "8.0.0",
+        "verified": "8.7.0"
       }
-    }
+    }, {
+      "id": "sf2e",
+      "type": "system",
+      "compatibility": {
+        "minimum": "1.7.0",
+        "verified": "1.7.0"
+      }
+    }]
   },
   "styles": ["styles/module.css"],
   "url": "https://github.com/eryon/sheet-link"

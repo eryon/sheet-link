@@ -44,6 +44,8 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     this._hooks.updateCombatant = Hooks.on('updateCombatant', this.onCombatantUpdated.bind(this));
   }
 
+  _canDetach() { return false; }
+
   get activeSheet() {
     const el = this.element;
     return el?.querySelector('.rolodex-sheet.active > .window-app');
@@ -72,7 +74,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     const appId = sheet.dataset.appid;
     const app = ui.windows[appId];
     const el = this.element;
-    const isActiveCombatant = game.combat?.combatant?.tokenId === app.actor.token.id;
+    const isActiveCombatant = game.combat?.combatant?.tokenId === app.actor.token?.id;
     const sheetId = sheet.id;
 
     if (this.sheets[sheetId]) {
@@ -376,7 +378,7 @@ export let instance = new RolodexApplication();
 Hooks.once('libWrapper.Ready', () => {
   libWrapper.register(
     MODULE_ID,
-    'Application.prototype.bringToTop',
+    'foundry.appv1.api.Application.prototype.bringToTop',
     async function () {
       return instance.activate(this);
     },
@@ -384,7 +386,7 @@ Hooks.once('libWrapper.Ready', () => {
   );
   libWrapper.register(
     MODULE_ID,
-    'Application.prototype.close',
+    'foundry.appv1.api.Application.prototype.close',
     async function () {
       return instance.removeSheet(this.element[0], false);
     },
@@ -436,7 +438,7 @@ export function registerSettings() {
     editable: [
       {
         key: 'KeyR',
-        modifiers: [KeyboardManager.MODIFIER_KEYS.ALT],
+        modifiers: [foundry.helpers.interaction.KeyboardManager.MODIFIER_KEYS.ALT],
       },
     ],
     onDown: async () => {
@@ -487,7 +489,7 @@ async function onCombatStart(combat) {
     const npcActors = [];
 
     for (const combatant of combat.turns) {
-      if (combatant.isNPC) {
+      if (combatant.actor && combatant.isNPC) {
         npcActors.push(combatant.actor);
       }
     }
