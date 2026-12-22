@@ -1,5 +1,17 @@
 # Sheet Link
 
+## 3.0.0 - 2026-12-21
+
+### New Features
+
+- **Breaking**: Dropped support for FoundryVTT v13
+- Verified compatibility with FoundryVTT v14 and PF2e v8.x
+- Added support for Starfinder2E
+
+### Bug Fixes
+
+- Fixed a bug with rolodexing *linked* actors
+
 ## 2.1.1 - 2025-08-11
 
 ### Bug Fixes
