@@ -12,61 +12,67 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Clone repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Enable corepack
         run: corepack enable
 
       - name: Setup Nodejs
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          cache: yarn
-          node-version: 22
+          cache: pnpm
+          node-version: 24
 
-      - name: Extract tag version number
-        id: get-version
-        run: echo "version-without-v=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Substitute links for versioned ones
-        id: sub_link_version
-        uses: devops-actions/variable-substitution@v1.2
-        with:
-          files: module.json
-        env:
-          download: https://github.com/${{ github.repository }}/releases/download/${{ github.event.release.tag_name }}/module.zip
-          manifest: https://github.com/${{ github.repository }}/releases/latest/download/module.json
-          version: ${{ steps.get-version.outputs.version-without-v }}
-
-      - name: Build package
+      - name: Read module metadata
+        id: meta
         run: |
-          yarn install
-          yarn build
+          echo "id=$(jq -r .id static/module.json)" >> "$GITHUB_OUTPUT"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Substitute versioned links
+        run: |
+          jq --arg dl "https://github.com/${{ github.repository }}/releases/download/${{ github.event.release.tag_name }}/module.zip" \
+             --arg mf "https://github.com/${{ github.repository }}/releases/latest/download/module.json" \
+             --arg ver "${{ steps.meta.outputs.version }}" \
+             '.download=$dl | .manifest=$mf | .version=$ver' \
+             static/module.json > static/module.json.tmp && mv static/module.json.tmp static/module.json
+
+      - name: Build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
 
       - name: Create zip
         run: |
           (cd dist; zip -r9 ../module.zip ./)
-          zip -u ./module.zip module.json CHANGELOG.md LICENSE README.md
+          zip -u ./module.zip CHANGELOG.md LICENSE README.md
 
       - name: Get changelog body
         id: changelog
+        continue-on-error: true
         uses: release-flow/keep-a-changelog-action@v3
         with:
           command: query
-          version: ${{ steps.get-version.outputs.version-without-v }}
+          version: ${{ steps.meta.outputs.version }}
 
       - name: Update release with files
-        id: create_version_release
-        uses: ncipollo/release-action@v1
-        with:
-          allowUpdates: true
-          artifacts: './module.json, ./module.zip'
-          body: ${{ steps.changelog.outputs.release-notes }}
-          name: ${{ steps.get-version.outputs.version-without-v }}
-          omitDraftDuringUpdate: true
-          omitPrereleaseDuringUpdate: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit "${{ github.event.release.tag_name }}" \
+            --title "${{ steps.meta.outputs.version }}" \
+            --notes "${{ steps.changelog.outputs.release-notes }}"
+          gh release upload "${{ github.event.release.tag_name }}" ./dist/module.json ./module.zip --clobber
 
       - name: Publish to FoundryVTT
-        uses: cs96and/FoundryVTT-release-package@v1.0.2
-        with:
-          package-token: ${{ secrets.PACKAGE_TOKEN }}
-          manifest-url: https://github.com/${{ github.repository }}/releases/download/${{ github.event.release.tag_name }}/module.json
+        run: |
+          jq -n \
+            --arg id "${{ steps.meta.outputs.id }}" \
+            --arg ver "${{ steps.meta.outputs.version }}" \
+            --arg mf "https://github.com/${{ github.repository }}/releases/download/${{ github.event.release.tag_name }}/module.json" \
+            --argjson compat "$(jq .compatibility dist/module.json)" \
+            '{id: $id, release: {version: $ver, manifest: $mf, compatibility: $compat}}' |
+          curl -fsSL -X POST https://foundryvtt.com/_api/packages/release_version/ \
+            -H "Content-Type: application/json" \
+            -H "Authorization: ${{ secrets.PACKAGE_TOKEN }}" \
+            -d @-

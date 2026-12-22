@@ -1,33 +1,33 @@
-import { localize, MODULE_ID } from './index';
+import { localize, MODULE_ID, modulePath } from './constants.mjs';
 
 class RolodexApplication extends foundry.applications.api.HandlebarsApplicationMixin(
-  foundry.applications.api.ApplicationV2
+  foundry.applications.api.ApplicationV2,
 ) {
   static DEFAULT_OPTIONS = {
     id: 'rolodex',
     position: {
       height: 600,
-      width: 800
+      width: 800,
     },
     window: {
-      resizable: true
-    }
+      resizable: true,
+    },
   };
 
   static PARTS = {
     tabs: {
-      template: 'modules/sheet-link/static/templates/rolodex-tab-bar.hbs'
+      template: modulePath('templates/rolodex-tab-bar.hbs'),
     },
     container: {
-      template: 'modules/sheet-link/static/templates/rolodex-sheet-container.hbs'
-    }
+      template: modulePath('templates/rolodex-sheet-container.hbs'),
+    },
   };
 
   static TAB_GROUP = 'rolodex';
   static TABS = {
     [RolodexApplication.TAB_GROUP]: {
-      tabs: []
-    }
+      tabs: [],
+    },
   };
 
   constructor() {
@@ -37,11 +37,11 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     this._hooks = {};
     this.sheets = {};
 
-    this._hooks['combatTurnChange'] = Hooks.on('combatTurnChange', this.onCombatTurnChange.bind(this));
-    this._hooks['deleteCombat'] = Hooks.on('deleteCombat', this.onCombatDelete.bind(this));
-    this._hooks['updateActor'] = Hooks.on('updateActor', this.onActorUpdate.bind(this));
-    this._hooks['updateCombat'] = Hooks.on('updateCombat', this.onCombatUpdate.bind(this));
-    this._hooks['updateCombatant'] = Hooks.on('updateCombatant', this.onCombatantUpdated.bind(this));
+    this._hooks.combatTurnChange = Hooks.on('combatTurnChange', this.onCombatTurnChange.bind(this));
+    this._hooks.deleteCombat = Hooks.on('deleteCombat', this.onCombatDelete.bind(this));
+    this._hooks.updateActor = Hooks.on('updateActor', this.onActorUpdate.bind(this));
+    this._hooks.updateCombat = Hooks.on('updateCombat', this.onCombatUpdate.bind(this));
+    this._hooks.updateCombatant = Hooks.on('updateCombatant', this.onCombatantUpdated.bind(this));
   }
 
   get activeSheet() {
@@ -150,7 +150,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
 
     await Promise.all([
       super.close(options),
-      ...Object.keys(this.sheets).map(async (key) => this.closeManagedSheet(key))
+      ...Object.keys(this.sheets).map(async (key) => this.closeManagedSheet(key)),
     ]);
 
     instance = new RolodexApplication();
@@ -168,7 +168,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
 
   async onActorUpdate(actor, { system }, changes) {
     if (!game.settings.get(MODULE_ID, 'RolodexCombatRemoveOnDeath')) return;
-    if (!game.combat || !game.combat.active || !game.combat.turns.find((c) => c.actorId === actor.id)) return;
+    if (!game.combat?.active || !game.combat.turns.find((c) => c.actorId === actor.id)) return;
 
     if (changes.damageTaken > 0 && system?.attributes?.hp?.value === 0) {
       for (const { app, sheet } of Object.values(this.sheets)) {
@@ -198,7 +198,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     }
   }
 
-  async onCombatTurnChange(combat, prior, current) {
+  async onCombatTurnChange(_combat, _prior, current) {
     const el = this.element;
 
     for (const [sheetId, { app }] of Object.entries(this.sheets)) {
@@ -233,7 +233,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     const appId = this.activeSheet.dataset.appid;
     const app = ui.windows[appId];
 
-    if (!app || !app.actor) return;
+    if (!app?.actor) return;
 
     return Promise.all(app.actor.getActiveTokens().map(async (t) => canvas.ping(t.center)));
   }
@@ -283,7 +283,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
   }
 
   sortByTurnOrder(combat) {
-    if (!combat || !combat.active) return;
+    if (!combat?.active) return;
 
     const el = this.element;
     const order = combat.turns.map((c) => c.actorId);
@@ -366,7 +366,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
   _onTabHoverOut(event) {
     event.stopPropagation();
 
-    this._highlights.forEach((token) => token?._onHoverOut(event));
+    for (const token of this._highlights) token?._onHoverOut(event);
     this._highlights = [];
   }
 }
@@ -380,7 +380,7 @@ Hooks.once('libWrapper.Ready', () => {
     async function () {
       return instance.activate(this);
     },
-    'LISTENER'
+    'LISTENER',
   );
   libWrapper.register(
     MODULE_ID,
@@ -388,7 +388,7 @@ Hooks.once('libWrapper.Ready', () => {
     async function () {
       return instance.removeSheet(this.element[0], false);
     },
-    'LISTENER'
+    'LISTENER',
   );
 });
 
@@ -400,7 +400,7 @@ export function registerSettings() {
     config: true,
     requiresReload: true,
     scope: 'client',
-    type: Boolean
+    type: Boolean,
   });
   game.settings.register(MODULE_ID, 'RolodexCombatSync', {
     name: `${MODULE_ID}.rolodex.settings.syncWithCombat.title`,
@@ -409,7 +409,7 @@ export function registerSettings() {
     config: true,
     requiresReload: false,
     scope: 'client',
-    type: Boolean
+    type: Boolean,
   });
   game.settings.register(MODULE_ID, 'RolodexCombatOpenOnStart', {
     name: `${MODULE_ID}.rolodex.settings.openOnCombat.title`,
@@ -418,7 +418,7 @@ export function registerSettings() {
     config: true,
     requiresReload: false,
     scope: 'client',
-    type: Boolean
+    type: Boolean,
   });
   game.settings.register(MODULE_ID, 'RolodexCombatRemoveOnDeath', {
     name: `${MODULE_ID}.rolodex.settings.removeOnDeath.title`,
@@ -427,7 +427,7 @@ export function registerSettings() {
     config: true,
     requiresReload: false,
     scope: 'client',
-    type: Boolean
+    type: Boolean,
   });
 
   game.keybindings.register(MODULE_ID, 'OpenRolodex', {
@@ -436,8 +436,8 @@ export function registerSettings() {
     editable: [
       {
         key: 'KeyR',
-        modifiers: [KeyboardManager.MODIFIER_KEYS.ALT]
-      }
+        modifiers: [KeyboardManager.MODIFIER_KEYS.ALT],
+      },
     ],
     onDown: async () => {
       const tokens = canvas.tokens.controlled;
@@ -449,7 +449,7 @@ export function registerSettings() {
 
       return selectAndOpenRolodex(tokens.map(({ actor }) => actor));
     },
-    precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
+    precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
   });
 }
 
@@ -476,7 +476,7 @@ export function setup() {
       class: 'rolodex',
       icon: 'fas fa-folders',
       label: `${MODULE_ID}.rolodex.title`,
-      onclick: () => onStartRolodex(sheet)
+      onclick: () => onStartRolodex(sheet),
     });
   });
   Hooks.on('combatStart', onCombatStart);

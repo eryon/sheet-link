@@ -21,3 +21,31 @@ their eidolon character sheet could use tablink to ensure both sheets track the 
 ## Roadmap
 
 - (rolodex) add support for 5e
+
+## Development
+
+```sh
+pnpm install
+pnpm dev:setup     # writes .env, links dist/ into Data/modules, links Foundry source into foundry/
+pnpm dev           # build + watch + launch Foundry with --hotReload
+```
+
+Set `FOUNDRY_WORLD` in `.env` to launch straight into a world.
+
+| Script       | Purpose                                   |
+| ------------ | ----------------------------------------- |
+| `pnpm build` | Clean production build into `dist/`       |
+| `pnpm watch` | Build and watch without launching Foundry |
+| `pnpm lint`  | Biome check (`lint:fix` to apply fixes)   |
+
+- `src/` — bundled by esbuild: `index.mjs` → `scripts/module.js`, `styles/module.css` → `styles/module.css`
+- `static/` — copied verbatim into `dist/` (`module.json`, `lang/`, `templates/`)
+
+## Releasing
+
+1. Add a version section to `CHANGELOG.md`.
+2. Publish a GitHub release tagged `vX.Y.Z`.
+
+The `Publish Release` workflow stamps the version and download URLs into `module.json`, builds, attaches
+`module.json` and `module.zip` to the release, and publishes to the Foundry package registry. Requires a
+`PACKAGE_TOKEN` repository secret.

@@ -45,8 +45,8 @@
           &.activeCombatant {
             &::after {
               bottom: 0;
-              content: '\f71d';
-              font-family: var(--fa-style-family-classic, 'FontAwesome');
+              content: "\f71d";
+              font-family: var(--fa-style-family-classic, "FontAwesome");
               font-weight: 300;
               left: 50%;
               position: absolute;

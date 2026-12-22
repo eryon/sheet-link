@@ -1,9 +1,9 @@
-import { localize, MODULE_ID } from './index';
+import { localize, MODULE_ID } from './constants.mjs';
 
 class Tablink {
   static STATUS = {
     Ready: 'ready',
-    Waiting: 'waiting'
+    Waiting: 'waiting',
   };
 
   constructor() {
@@ -43,8 +43,8 @@ class Tablink {
       ui.notifications.info(
         localize('tablink.linkActivated', {
           sheetName: app.actor.name,
-          otherSheetNames: this.apps.reduce((v, c) => v.concat(c.actor.name), []).join(', ')
-        })
+          otherSheetNames: this.apps.reduce((v, c) => v.concat(c.actor.name), []).join(', '),
+        }),
       );
     }
 
@@ -119,7 +119,7 @@ class Tablink {
       for (const el of tabs.querySelectorAll('a.item')) {
         this.observer.observe(el, {
           attributeFilter: ['class'],
-          attributes: true
+          attributes: true,
         });
       }
     }
@@ -136,7 +136,7 @@ export function registerSettings() {
     config: true,
     requiresReload: true,
     scope: 'client',
-    type: Boolean
+    type: Boolean,
   });
 }
 
@@ -148,7 +148,7 @@ export function setup() {
       class: 'tablink',
       icon: 'fas fa-link',
       label: `${MODULE_ID}.tablink.title`,
-      onclick: (e) => onStartTablink(e, sheet)
+      onclick: (e) => onStartTablink(e, sheet),
     });
   });
 

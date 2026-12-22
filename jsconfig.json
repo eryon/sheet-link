@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "module": "esnext",
+    "paths": {
+      "@client/*": ["./foundry/client/*"],
+      "@common/*": ["./foundry/common/*"]
+    },
+    "target": "esnext"
+  },
+  "exclude": ["node_modules", "**/node_modules/*"],
+  "include": ["foundry/client/client.mjs", "foundry/client/global.d.mts", "foundry/common/global.d.mts", "src/**/*.mjs"]
+}
