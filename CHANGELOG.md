@@ -10,7 +10,7 @@
 
 ### Bug Fixes
 
-- Fixed a bug with rolodexing *linked* actors
+- Fixed a bug with rolodexing _linked_ actors
 
 ## 2.1.1 - 2025-08-11
 
