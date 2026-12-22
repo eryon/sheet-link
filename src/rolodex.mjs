@@ -49,6 +49,76 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     return false;
   }
 
+  _getActiveTabId() {
+    for (const tab of this.element.querySelectorAll(`.tabs [data-group="${RolodexApplication.TAB_GROUP}"]`)) {
+      if (tab.classList.contains('active')) {
+        return tab.dataset.tab;
+      }
+    }
+
+    return null;
+  }
+
+  _matchesCombatant({ app }, combatant) {
+    const uuid = combatant?.actor?.uuid;
+    return !!uuid && uuid === app?.actor?.uuid;
+  }
+
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+
+    this.element
+      .querySelector('.sheet-navigation-controls [data-action="maximize"]')
+      .addEventListener('click', async () => this.removeSheet(this.activeSheet));
+    this.element
+      .querySelector('.sheet-navigation-controls [data-action="ping"]')
+      .addEventListener('click', async () => this.pingActiveToken());
+  }
+
+  async _onTabDblClick(event) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const tab = event.target.dataset.tab;
+    if (!tab) return Promise.resolve();
+
+    const token = this._tokenObjects(this.sheets[tab]).at(0);
+    if (!token) return Promise.resolve();
+
+    token.control({ releaseOthers: true });
+    return canvas.animatePan({ ...token.center, duration: 500 });
+  }
+
+  _onTabHoverIn(event) {
+    event.stopPropagation();
+
+    const tab = event.target.dataset.tab;
+    if (!tab) return;
+
+    for (const token of this._tokenObjects(this.sheets[tab])) {
+      if (token?.visible) {
+        token._onHoverIn(event);
+        this._highlights.push(token);
+      }
+    }
+  }
+
+  _onTabHoverOut(event) {
+    event.stopPropagation();
+
+    for (const token of this._highlights) token?._onHoverOut(event);
+    this._highlights = [];
+  }
+
+  _tabLabel({ app, token }) {
+    return token?.name ?? app.actor.name;
+  }
+
+  _tokenObjects({ app, token }) {
+    if (token?.object) return [token.object];
+    return app.actor?.getActiveTokens() ?? [];
+  }
+
   get activeSheet() {
     const el = this.element;
     return el?.querySelector('.rolodex-sheet.active > .window-app');
@@ -185,6 +255,12 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     }
   }
 
+  async onCombatantUpdated() {
+    if (game.settings.get(MODULE_ID, 'RolodexCombatSync')) {
+      setTimeout(() => this.sortByTurnOrder(game.combat), 0);
+    }
+  }
+
   async onCombatDelete(combat) {
     const el = this.element;
 
@@ -195,12 +271,6 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
       if (!combat || !game.combat || this._matchesCombatant(entry, combat.combatant)) {
         tab.classList.remove('activeCombatant');
       }
-    }
-  }
-
-  async onCombatantUpdated() {
-    if (game.settings.get(MODULE_ID, 'RolodexCombatSync')) {
-      setTimeout(() => this.sortByTurnOrder(game.combat), 0);
     }
   }
 
@@ -294,6 +364,19 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     }
   }
 
+  setPosition(position) {
+    const appliedPosition = super.setPosition(position);
+
+    const el = this.element;
+    const bounds = el.querySelector('.sheet-container').getBoundingClientRect();
+
+    Object.values(this.sheets).forEach(({ app }) => {
+      app.setPosition({ left: 0, top: 0, width: bounds.width, height: bounds.height });
+    });
+
+    return appliedPosition;
+  }
+
   sortByTurnOrder(combat) {
     if (!combat?.active) return;
 
@@ -309,89 +392,6 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
         }
       }
     }
-  }
-
-  _getActiveTabId() {
-    for (const tab of this.element.querySelectorAll(`.tabs [data-group="${RolodexApplication.TAB_GROUP}"]`)) {
-      if (tab.classList.contains('active')) {
-        return tab.dataset.tab;
-      }
-    }
-
-    return null;
-  }
-
-  _matchesCombatant({ app }, combatant) {
-    const uuid = combatant?.actor?.uuid;
-    return !!uuid && uuid === app?.actor?.uuid;
-  }
-
-  async _onRender(context, options) {
-    await super._onRender(context, options);
-
-    this.element
-      .querySelector('.sheet-navigation-controls [data-action="maximize"]')
-      .addEventListener('click', async () => this.removeSheet(this.activeSheet));
-    this.element
-      .querySelector('.sheet-navigation-controls [data-action="ping"]')
-      .addEventListener('click', async () => this.pingActiveToken());
-  }
-
-  setPosition(position) {
-    const appliedPosition = super.setPosition(position);
-
-    const el = this.element;
-    const bounds = el.querySelector('.sheet-container').getBoundingClientRect();
-
-    Object.values(this.sheets).forEach(({ app }) => {
-      app.setPosition({ left: 0, top: 0, width: bounds.width, height: bounds.height });
-    });
-
-    return appliedPosition;
-  }
-
-  async _onTabDblClick(event) {
-    event.preventDefault();
-    event.stopPropagation();
-
-    const tab = event.target.dataset.tab;
-    if (!tab) return Promise.resolve();
-
-    const token = this._tokenObjects(this.sheets[tab]).at(0);
-    if (!token) return Promise.resolve();
-
-    token.control({ releaseOthers: true });
-    return canvas.animatePan({ ...token.center, duration: 500 });
-  }
-
-  _onTabHoverIn(event) {
-    event.stopPropagation();
-
-    const tab = event.target.dataset.tab;
-    if (!tab) return;
-
-    for (const token of this._tokenObjects(this.sheets[tab])) {
-      if (token?.visible) {
-        token._onHoverIn(event);
-        this._highlights.push(token);
-      }
-    }
-  }
-
-  _onTabHoverOut(event) {
-    event.stopPropagation();
-
-    for (const token of this._highlights) token?._onHoverOut(event);
-    this._highlights = [];
-  }
-
-  _tabLabel({ app, token }) {
-    return token?.name ?? app.actor.name;
-  }
-
-  _tokenObjects({ app, token }) {
-    if (token?.object) return [token.object];
-    return app.actor?.getActiveTokens() ?? [];
   }
 }
 
@@ -415,6 +415,41 @@ Hooks.once('libWrapper.Ready', () => {
     'LISTENER',
   );
 });
+
+async function onCombatStart(combat) {
+  if (game.settings.get(MODULE_ID, 'RolodexCombatOpenOnStart')) {
+    const npcs = [];
+
+    for (const combatant of combat.turns) {
+      if (combatant.actor && combatant.isNPC) {
+        npcs.push({ actor: combatant.actor, token: combatant.token });
+      }
+    }
+
+    if (npcs.length > 0) {
+      return selectAndOpenRolodex(npcs);
+    }
+  }
+}
+
+async function onStartRolodex(sheet) {
+  const el = sheet.element[0];
+  return instance.addSheet(el);
+}
+
+async function selectAndOpenRolodex(targets) {
+  for (const { actor, token } of targets) {
+    if (!actor) continue;
+
+    const sheet = actor.sheet;
+
+    if (!sheet.rendered) {
+      await sheet._render(true);
+    }
+
+    await instance.addSheet(sheet.element[0], false, token);
+  }
+}
 
 export function registerSettings() {
   game.settings.register(MODULE_ID, 'RolodexEnabled', {
@@ -477,20 +512,6 @@ export function registerSettings() {
   });
 }
 
-async function selectAndOpenRolodex(targets) {
-  for (const { actor, token } of targets) {
-    if (!actor) continue;
-
-    const sheet = actor.sheet;
-
-    if (!sheet.rendered) {
-      await sheet._render(true);
-    }
-
-    await instance.addSheet(sheet.element[0], false, token);
-  }
-}
-
 export function setup() {
   if (!game.settings.get(MODULE_ID, 'RolodexEnabled')) return;
 
@@ -508,25 +529,4 @@ export function setup() {
     });
   });
   Hooks.on('combatStart', onCombatStart);
-}
-
-async function onCombatStart(combat) {
-  if (game.settings.get(MODULE_ID, 'RolodexCombatOpenOnStart')) {
-    const npcs = [];
-
-    for (const combatant of combat.turns) {
-      if (combatant.actor && combatant.isNPC) {
-        npcs.push({ actor: combatant.actor, token: combatant.token });
-      }
-    }
-
-    if (npcs.length > 0) {
-      return selectAndOpenRolodex(npcs);
-    }
-  }
-}
-
-async function onStartRolodex(sheet) {
-  const el = sheet.element[0];
-  return instance.addSheet(el);
 }
