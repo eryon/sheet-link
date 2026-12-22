@@ -42,9 +42,12 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     this._hooks.updateActor = Hooks.on('updateActor', this.onActorUpdate.bind(this));
     this._hooks.updateCombat = Hooks.on('updateCombat', this.onCombatUpdate.bind(this));
     this._hooks.updateCombatant = Hooks.on('updateCombatant', this.onCombatantUpdated.bind(this));
+    this._hooks.updateToken = Hooks.on('updateToken', this.onTokenUpdate.bind(this));
   }
 
-  _canDetach() { return false; }
+  _canDetach() {
+    return false;
+  }
 
   get activeSheet() {
     const el = this.element;
@@ -68,20 +71,21 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     this.changeTab(sheet.id, RolodexApplication.TAB_GROUP);
   }
 
-  async addSheet(sheet, activate = true) {
+  async addSheet(sheet, activate = true, token = null) {
     if (!this.rendered) await this.render(true);
 
     const appId = sheet.dataset.appid;
     const app = ui.windows[appId];
     const el = this.element;
-    const isActiveCombatant = game.combat?.combatant?.tokenId === app.actor.token?.id;
     const sheetId = sheet.id;
 
     if (this.sheets[sheetId]) {
       return this.activate(sheet);
     }
 
-    this.sheets[sheetId] = { app, appId, defaultPosition: { ...app.position }, sheet };
+    const entry = { app, appId, defaultPosition: { ...app.position }, sheet, token: token ?? app.token ?? null };
+    const isActiveCombatant = this._matchesCombatant(entry, game.combat?.combatant);
+    this.sheets[sheetId] = entry;
 
     // for sheets that use the Tagify library, destroy the handler (it will be recreated on re-render)
     // noinspection CssInvalidHtmlTagReference
@@ -97,8 +101,8 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     tabNav.dataset.action = 'tab';
     tabNav.dataset.group = RolodexApplication.TAB_GROUP;
     tabNav.dataset.tab = sheetId;
-    tabNav.title = app.actor.name;
-    tabNav.append(app.actor.name);
+    tabNav.title = this._tabLabel(entry);
+    tabNav.append(tabNav.title);
     tabNav.addEventListener('mouseout', this._onTabHoverOut.bind(this));
     tabNav.addEventListener('mouseover', this._onTabHoverIn.bind(this));
     tabNav.addEventListener('dblclick', this._onTabDblClick.bind(this));
@@ -174,7 +178,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
 
     if (changes.damageTaken > 0 && system?.attributes?.hp?.value === 0) {
       for (const { app, sheet } of Object.values(this.sheets)) {
-        if (actor.id === app.actor.id) {
+        if (app.actor?.uuid === actor.uuid) {
           await this.removeSheet(sheet, false);
         }
       }
@@ -184,11 +188,11 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
   async onCombatDelete(combat) {
     const el = this.element;
 
-    for (const [sheetId, { app }] of Object.entries(this.sheets)) {
+    for (const [sheetId, entry] of Object.entries(this.sheets)) {
       const tab = el.querySelector(`.sheet-navigation a[id^=rolodex-tab][data-tab="${sheetId}"]`);
-      if (!tab || !app.actor) continue;
+      if (!tab || !entry.app.actor) continue;
 
-      if (app.actor.id === combat.combatant?.actorId) {
+      if (!combat || !game.combat || this._matchesCombatant(entry, combat.combatant)) {
         tab.classList.remove('activeCombatant');
       }
     }
@@ -200,24 +204,21 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     }
   }
 
-  async onCombatTurnChange(_combat, _prior, current) {
+  async onCombatTurnChange(combat, _prior, current) {
     const el = this.element;
+    const combatant = combat.combatants.get(current.combatantId);
 
-    for (const [sheetId, { app }] of Object.entries(this.sheets)) {
+    for (const [sheetId, entry] of Object.entries(this.sheets)) {
       const tab = el.querySelector(`.sheet-navigation a[id^=rolodex-tab][data-tab="${sheetId}"]`);
-      if (!tab || !app.actor) continue;
+      if (!tab || !entry.app.actor) continue;
 
       tab.classList.remove('activeCombatant');
 
-      for (const token of app.actor.getActiveTokens()) {
-        if (token.id === current.tokenId) {
-          tab.classList.add('activeCombatant');
+      if (this._matchesCombatant(entry, combatant)) {
+        tab.classList.add('activeCombatant');
 
-          if (game.settings.get(MODULE_ID, 'RolodexCombatSync')) {
-            this.changeTab(sheetId, RolodexApplication.TAB_GROUP);
-          }
-
-          break;
+        if (game.settings.get(MODULE_ID, 'RolodexCombatSync')) {
+          this.changeTab(sheetId, RolodexApplication.TAB_GROUP);
         }
       }
     }
@@ -226,18 +227,27 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
   async onCombatUpdate(combat, { active }) {
     if (!active || !combat.combatant) return;
 
-    return this.onCombatTurnChange(combat, null, combat.combatant);
+    return this.onCombatTurnChange(combat, null, { combatantId: combat.combatant.id });
+  }
+
+  onTokenUpdate(token, { name }) {
+    if (name === undefined) return;
+
+    for (const [sheetId, entry] of Object.entries(this.sheets)) {
+      if (entry.token?.id !== token.id) continue;
+
+      const tab = this.element?.querySelector(`#rolodex-tab-${sheetId}`);
+      if (tab) tab.textContent = tab.title = this._tabLabel(entry);
+    }
   }
 
   async pingActiveToken() {
     if (!canvas.ready || !this.activeSheet) return;
 
-    const appId = this.activeSheet.dataset.appid;
-    const app = ui.windows[appId];
+    const entry = this.sheets[this.activeSheet.id];
+    if (!entry) return;
 
-    if (!app?.actor) return;
-
-    return Promise.all(app.actor.getActiveTokens().map(async (t) => canvas.ping(t.center)));
+    return Promise.all(this._tokenObjects(entry).map(async (t) => canvas.ping(t.center)));
   }
 
   async removeSheet(sheet, appendToDOM = true) {
@@ -288,14 +298,12 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     if (!combat?.active) return;
 
     const el = this.element;
-    const order = combat.turns.map((c) => c.actorId);
-
-    for (let i = 0; i < order.length; i++) {
-      for (const [sheetId, { app }] of Object.entries(this.sheets)) {
+    for (const combatant of combat.turns) {
+      for (const [sheetId, entry] of Object.entries(this.sheets)) {
         const tab = el.querySelector(`.sheet-navigation a[id^=rolodex-tab][data-tab="${sheetId}"]`);
-        if (!tab || !app.actor) continue;
+        if (!tab || !entry.app.actor) continue;
 
-        if (app.actor.id === order[i]) {
+        if (this._matchesCombatant(entry, combatant)) {
           tab.parentElement.appendChild(tab);
           break;
         }
@@ -311,6 +319,11 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     }
 
     return null;
+  }
+
+  _matchesCombatant({ app }, combatant) {
+    const uuid = combatant?.actor?.uuid;
+    return !!uuid && uuid === app?.actor?.uuid;
   }
 
   async _onRender(context, options) {
@@ -344,7 +357,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     const tab = event.target.dataset.tab;
     if (!tab) return Promise.resolve();
 
-    const token = this.sheets[tab].app.actor.getActiveTokens().at(0);
+    const token = this._tokenObjects(this.sheets[tab]).at(0);
     if (!token) return Promise.resolve();
 
     token.control({ releaseOthers: true });
@@ -357,7 +370,7 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
     const tab = event.target.dataset.tab;
     if (!tab) return;
 
-    for (const token of this.sheets[tab].app.actor.getActiveTokens()) {
+    for (const token of this._tokenObjects(this.sheets[tab])) {
       if (token?.visible) {
         token._onHoverIn(event);
         this._highlights.push(token);
@@ -370,6 +383,15 @@ class RolodexApplication extends foundry.applications.api.HandlebarsApplicationM
 
     for (const token of this._highlights) token?._onHoverOut(event);
     this._highlights = [];
+  }
+
+  _tabLabel({ app, token }) {
+    return token?.name ?? app.actor.name;
+  }
+
+  _tokenObjects({ app, token }) {
+    if (token?.object) return [token.object];
+    return app.actor?.getActiveTokens() ?? [];
   }
 }
 
@@ -449,19 +471,23 @@ export function registerSettings() {
         return;
       }
 
-      return selectAndOpenRolodex(tokens.map(({ actor }) => actor));
+      return selectAndOpenRolodex(tokens.map(({ actor, document }) => ({ actor, token: document })));
     },
     precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
   });
 }
 
-async function selectAndOpenRolodex(actors) {
-  for (const actor of actors) {
-    if (!actor.sheet.rendered) {
-      await actor.sheet._render(true);
+async function selectAndOpenRolodex(targets) {
+  for (const { actor, token } of targets) {
+    if (!actor) continue;
+
+    const sheet = actor.sheet;
+
+    if (!sheet.rendered) {
+      await sheet._render(true);
     }
 
-    await instance.addSheet(actor.sheet.element[0], false);
+    await instance.addSheet(sheet.element[0], false, token);
   }
 }
 
@@ -486,16 +512,16 @@ export function setup() {
 
 async function onCombatStart(combat) {
   if (game.settings.get(MODULE_ID, 'RolodexCombatOpenOnStart')) {
-    const npcActors = [];
+    const npcs = [];
 
     for (const combatant of combat.turns) {
       if (combatant.actor && combatant.isNPC) {
-        npcActors.push(combatant.actor);
+        npcs.push({ actor: combatant.actor, token: combatant.token });
       }
     }
 
-    if (npcActors.length > 0) {
-      return selectAndOpenRolodex(npcActors);
+    if (npcs.length > 0) {
+      return selectAndOpenRolodex(npcs);
     }
   }
 }
