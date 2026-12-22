@@ -1,5 +1,15 @@
 # Sheet Link
 
+## 3.1.0 - 2026-12-22
+
+### New Features
+
+- Resolve token names as rolodex tab titles (#7)
+
+### Bug Fixes
+
+- Fixed a handful of issues around actor `id` (instead of `uuid`) checks and combat linking
+
 ## 3.0.0 - 2026-12-21
 
 ### New Features
